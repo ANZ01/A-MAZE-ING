@@ -1,3 +1,5 @@
+import random
+
 NORTH: int = 1
 EAST: int = 2
 SOUTH: int = 4
@@ -42,6 +44,7 @@ class MazeGenerator:
         self.grid: list[list[int]] = [
             [ALL_WALLS for _ in range(self.width)]
             for _ in range(self.height)]
+        self.rng = random.Random(seed)
 
     def in_bounds(self, x: int, y: int) -> bool:
         """Verify if the coordinates inserted are in bounds."""
@@ -76,36 +79,33 @@ class MazeGenerator:
         self.grid[y][x] &= ~direction
         self.grid[ny][nx] &= ~opposite
 
+    def generate(self) -> None:
+        """Generate a perfect maze using randomized DFS."""
+        stack: list[tuple[int, int]] = [self.entry]
+        visited: set[tuple[int, int]] = {self.entry}
+        while stack:
+            x, y = stack[-1]
+            unvisited: list[tuple[int, int, int]] = []
+            for nx, ny, direction in self.get_neighbors(x, y):
+                if (nx, ny) not in visited:
+                    unvisited.append((nx, ny, direction))
+            if unvisited:
+                nx, ny, direction = self.rng.choice(unvisited)
+                self.remove_wall(x, y, direction)
+                visited.add((nx, ny))
+                stack.append((nx, ny))
+            else:
+                stack.pop()
+
 
 if __name__ == "__main__":
-    maze = MazeGenerator(5, 3, (0, 0), (4, 2), True, 42)
+    maze1 = MazeGenerator(5, 3, (0, 0), (4, 2), True, 42)
+    maze2 = MazeGenerator(5, 3, (0, 0), (4, 2), True, 42)
+    maze3 = MazeGenerator(5, 3, (0, 0), (4, 2), True, 43)
 
-    print("=== INITIAL GRID ===")
-    for row in maze.grid:
-        print(row)
+    maze1.generate()
+    maze2.generate()
+    maze3.generate()
 
-    print("=== BOUNDS ===")
-    print(maze.in_bounds(0, 0))
-    print(maze.in_bounds(5, 3))
-
-    print("=== NEIGHBORS ===")
-    print(maze.get_neighbors(0, 0))
-
-    print("=== REMOVE WALL ===")
-    maze.remove_wall(0, 0, EAST)
-    for row in maze.grid:
-        print(row)
-
-    print("=== CHECK WALLS ===")
-    print(maze.has_wall(0, 0, EAST))
-    print(maze.has_wall(1, 0, WEST))
-
-    print("=== REMOVE SAME WALL AGAIN ===")
-    maze.remove_wall(0, 0, EAST)
-    print(maze.grid[0])
-
-    print("=== INVALID WALL REMOVAL ===")
-    try:
-        maze.remove_wall(0, 0, NORTH)
-    except ValueError as error:
-        print(f"Error: {error}")
+    print(maze1.grid == maze2.grid)
+    print(maze1.grid == maze3.grid)
