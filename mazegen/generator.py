@@ -24,11 +24,21 @@ OPPOSITE: dict[int, int] = {
 
 
 PATTERN_42: tuple[str, ...] = (
+    "100101111",
+    "100100001",
+    "100100001",
+    "111101111",
+    "000101000",
+    "000101000",
+    "000101111",
+)
+
+SMALL_PATTERN_42: tuple[str, ...] = (
     "1010111",
     "1010001",
     "1110111",
     "0010100",
-    "0010111"
+    "0010111",
 )
 
 
@@ -122,38 +132,53 @@ class MazeGenerator:
                 )
 
     def get_pattern_cells(
-        self, start_x: int, start_y: int
+        self,
+        start_x: int,
+        start_y: int,
+        pattern: tuple[str, ...] = PATTERN_42,
     ) -> set[tuple[int, int]]:
-        """Getting blocked cells forming the 42 pattern."""
+        """Return blocked cells forming the selected 42 pattern."""
         blocked: set[tuple[int, int]] = set()
-        for y, row in enumerate(PATTERN_42):
+
+        for y, row in enumerate(pattern):
             for x, cell in enumerate(row):
                 if cell == "1":
                     blocked.add((start_x + x, start_y + y))
+
         return blocked
 
     def find_pattern_cells(self) -> set[tuple[int, int]]:
-        """Find a suitable position for the 42 pattern."""
-        pattern_width = len(PATTERN_42[0])
-        pattern_height = len(PATTERN_42)
+        """Find a suitable position and size for the 42 pattern."""
         protected = self.get_protected_cells()
         best_blocked: set[tuple[int, int]] = set()
         min_dead_ends = self.width * self.height + 1
-        for y in range(self.height - pattern_height + 1):
-            for x in range(self.width - pattern_width + 1):
-                blocked = self.get_pattern_cells(x, y)
-                if (
-                    blocked.isdisjoint(protected)
-                    and self.is_connected(blocked)
-                ):
-                    if self.perfect:
-                        return blocked
-                    dead_ends = self.count_forced_dead_ends(blocked)
-                    if dead_ends == 0:
-                        return blocked
-                    if dead_ends < min_dead_ends:
-                        min_dead_ends = dead_ends
-                        best_blocked = blocked
+
+        for pattern in (PATTERN_42, SMALL_PATTERN_42):
+            pattern_width = len(pattern[0])
+            pattern_height = len(pattern)
+
+            for y in range(self.height - pattern_height + 1):
+                for x in range(self.width - pattern_width + 1):
+                    blocked = self.get_pattern_cells(x, y, pattern)
+
+                    if (
+                        blocked.isdisjoint(protected)
+                        and self.is_connected(blocked)
+                    ):
+                        if self.perfect:
+                            return blocked
+
+                        dead_ends = self.count_forced_dead_ends(
+                            blocked
+                        )
+
+                        if dead_ends == 0:
+                            return blocked
+
+                        if dead_ends < min_dead_ends:
+                            min_dead_ends = dead_ends
+                            best_blocked = blocked
+
         return best_blocked
 
     def is_connected(

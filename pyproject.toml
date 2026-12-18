@@ -8,6 +8,7 @@ version = "1.0.0"
 description = "Reusable maze generation and solving package"
 requires-python = ">=3.10"
 readme = "README.md"
+license = {file = "LICENSE.md"}
 
 [tool.setuptools]
 packages = ["mazegen"]
