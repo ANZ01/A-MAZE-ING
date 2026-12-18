@@ -90,7 +90,11 @@ class MazeGenerator:
         self.grid[ny][nx] &= ~opposite
 
     def generate(self) -> None:
-        """Generate a perfect maze using randomized DFS."""
+        """Generate a perfect maze or non-perfect maze."""
+        self.grid = [
+            [ALL_WALLS for _ in range(self.width)]
+            for _ in range(self.height)
+        ]
         self.blocked = self.find_pattern_cells()
         if not self.blocked:
             print("Error: Unable to place the 42 pattern.")
@@ -109,6 +113,13 @@ class MazeGenerator:
                 stack.append((nx, ny))
             else:
                 stack.pop()
+        if self.perfect is False:
+            removed_walls = self.braid_maze()
+            removed_walls = self.ensure_cycles(removed_walls)
+            if removed_walls < 2:
+                raise ValueError(
+                    "Maze requires at least two cycles."
+                )
 
     def get_pattern_cells(
         self, start_x: int, start_y: int
@@ -125,16 +136,25 @@ class MazeGenerator:
         """Find a suitable position for the 42 pattern."""
         pattern_width = len(PATTERN_42[0])
         pattern_height = len(PATTERN_42)
+        protected = self.get_protected_cells()
+        best_blocked: set[tuple[int, int]] = set()
+        min_dead_ends = self.width * self.height + 1
         for y in range(self.height - pattern_height + 1):
             for x in range(self.width - pattern_width + 1):
                 blocked = self.get_pattern_cells(x, y)
                 if (
-                    self.entry not in blocked
-                    and self.exit_pos not in blocked
+                    blocked.isdisjoint(protected)
                     and self.is_connected(blocked)
                 ):
-                    return blocked
-        return set()
+                    if self.perfect:
+                        return blocked
+                    dead_ends = self.count_forced_dead_ends(blocked)
+                    if dead_ends == 0:
+                        return blocked
+                    if dead_ends < min_dead_ends:
+                        min_dead_ends = dead_ends
+                        best_blocked = blocked
+        return best_blocked
 
     def is_connected(
         self, blocked: set[tuple[int, int]]
@@ -150,18 +170,142 @@ class MazeGenerator:
                     visited.add((nx, ny))
         return len(visited) == self.width * self.height - len(blocked)
 
+    def count_openings(self, x: int, y: int) -> int:
+        """Count the open passages of a cell."""
+        count = 0
+        for direction in DIRECTIONS:
+            if not self.has_wall(x, y, direction):
+                count += 1
+        return count
 
-if __name__ == "__main__":
-    maze = MazeGenerator(15, 10, (0, 0), (14, 9), True, 42)
-    maze.generate()
+    def get_removable_walls(
+        self, x: int, y: int
+    ) -> list[tuple[int, int, int]]:
+        """Return potentially removable walls of a cell."""
+        removable: list[tuple[int, int, int]] = []
+        if (x, y) in self.blocked:
+            return removable
+        for nx, ny, direction in self.get_neighbors(x, y):
+            if (nx, ny) not in self.blocked and self.has_wall(x, y, direction):
+                removable.append((nx, ny, direction))
+        return removable
 
-    print("Blocked cells:", len(maze.blocked))
+    def is_open_square(self, x: int, y: int) -> bool:
+        """Check if a 3x3 area is completely open."""
+        if not self.in_bounds(x, y):
+            return False
+        if not self.in_bounds(x + 2, y + 2):
+            return False
+        for cy in range(y, y + 3):
+            for cx in range(x, x + 3):
+                if cx < x + 2 and self.has_wall(cx, cy, EAST):
+                    return False
+                if cy < y + 2 and self.has_wall(cx, cy, SOUTH):
+                    return False
+        return True
 
-    for row in maze.grid:
-        print(" ".join("#" if cell == 15 else "." for cell in row))
+    def has_open_square(self) -> bool:
+        """Check if the maze contains an open 3x3 area."""
+        for row in range(self.height - 2):
+            for col in range(self.width - 2):
+                if self.is_open_square(col, row):
+                    return True
+        return False
 
-    print("=== SMALL MAZE ===")
-    small = MazeGenerator(5, 3, (0, 0), (4, 2), True, 42)
-    small.generate()
+    def try_remove_wall(
+        self, x: int, y: int, direction: int
+    ) -> bool:
+        """Remove a candidate wall if no open 3x3 area is created."""
+        dx, dy = DIRECTIONS[direction]
+        nx = x + dx
+        ny = y + dy
+        original = self.grid[y][x]
+        neighbor = self.grid[ny][nx]
+        self.remove_wall(x, y, direction)
+        if self.has_open_square():
+            self.grid[y][x] = original
+            self.grid[ny][nx] = neighbor
+            return False
+        return True
 
-    print("Blocked cells:", len(small.blocked))
+    def get_protected_cells(self) -> set[tuple[int, int]]:
+        """Return cells that must remain accessible."""
+        protected: set[tuple[int, int]] = {self.entry, self.exit_pos}
+        if not self.perfect:
+            protected.update({
+                (self.width // 2, self.height // 2),
+                (0, 0),
+                (0, self.height - 1),
+                (self.width - 1, 0),
+                (self.width - 1, self.height - 1)
+            })
+        return protected
+
+    def get_dead_ends(self) -> list[tuple[int, int]]:
+        """Return all dead-end cells in the maze."""
+        dead_ends: list[tuple[int, int]] = []
+        for y in range(self.height):
+            for x in range(self.width):
+                if (
+                    (x, y) not in self.blocked
+                    and self.count_openings(x, y) == 1
+                ):
+                    dead_ends.append((x, y))
+        return dead_ends
+
+    def braid_maze(self) -> int:
+        """Reduce dead ends and return the number of walls removed."""
+        removed_walls = 0
+        dead_ends = self.get_dead_ends()
+        self.rng.shuffle(dead_ends)
+        for x, y in dead_ends:
+            if self.count_openings(x, y) != 1:
+                continue
+            removable_walls = self.get_removable_walls(x, y)
+            self.rng.shuffle(removable_walls)
+            for _, _, direction in removable_walls:
+                if self.try_remove_wall(x, y, direction):
+                    removed_walls += 1
+                    break
+        return removed_walls
+
+    def ensure_cycles(self, removed_walls: int) -> int:
+        """Ensure at least two independent cycles when possible."""
+        if removed_walls >= 2:
+            return removed_walls
+        for y in range(self.height):
+            for x in range(self.width):
+                removable_walls = self.get_removable_walls(x, y)
+                for _, _, direction in removable_walls:
+                    if self.try_remove_wall(x, y, direction):
+                        removed_walls += 1
+                        if removed_walls >= 2:
+                            return removed_walls
+        return removed_walls
+
+    def count_forced_dead_ends(
+        self, blocked: set[tuple[int, int]]
+    ) -> int:
+        """Count geometrically unavoidable dead ends."""
+        unavoidable = 0
+        for y in range(self.height):
+            for x in range(self.width):
+                if (x, y) in blocked:
+                    continue
+                neighbor = 0
+                for nx, ny, _ in self.get_neighbors(x, y):
+                    if (nx, ny) not in blocked:
+                        neighbor += 1
+                if neighbor < 2:
+                    unavoidable += 1
+        return unavoidable
+
+    def get_accessible_neighbors(
+        self, x: int, y: int
+    ) -> list[tuple[int, int, int]]:
+        """Return neighboring cells reachable through open passages."""
+        neighbor: list[tuple[int, int, int]] = []
+        for nx, ny, direction in self.get_neighbors(x, y):
+            if not self.has_wall(x, y, direction):
+                neighbor.append((nx, ny, direction))
+        return neighbor

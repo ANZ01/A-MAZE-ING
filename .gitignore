@@ -1,11 +1,10 @@
-.venv/
 __pycache__/
 *.pyc
+.venv/
+venv/
 .mypy_cache/
 .pytest_cache/
 build/
 dist/
 *.egg-info/
 maze.txt
-mypy.ini
-.flake8

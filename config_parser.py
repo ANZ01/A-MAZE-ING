@@ -1,3 +1,18 @@
+from typing import TypedDict
+
+
+class MazeConfig(TypedDict):
+    """Represent a validated maze configuration."""
+
+    WIDTH: int
+    HEIGHT: int
+    ENTRY: tuple[int, int]
+    EXIT: tuple[int, int]
+    OUTPUT_FILE: str
+    PERFECT: bool
+    SEED: int | None
+
+
 def read_config(filename: str) -> dict[str, str]:
     """Reading line by line from the file."""
     data: dict[str, str] = {}
@@ -23,35 +38,31 @@ def read_config(filename: str) -> dict[str, str]:
     return data
 
 
-def parse_config(
-    data: dict[str, str]
-) -> dict[str, int | str | bool | tuple[int, int] | None]:
+def parse_config(data: dict[str, str]) -> MazeConfig:
     """Convert config values to their respective types."""
-    parsed: dict[str, int | str | bool | tuple[int, int] | None] = {}
     validate_required_keys(data)
     width = int(data["WIDTH"])
-    parsed["WIDTH"] = width
     height = int(data["HEIGHT"])
-    parsed["HEIGHT"] = height
     x, y = data["ENTRY"].split(",")
     entry = (int(x), int(y))
-    parsed["ENTRY"] = entry
     x, y = data["EXIT"].split(",")
     exit_pos = (int(x), int(y))
-    parsed["EXIT"] = exit_pos
     if not data["OUTPUT_FILE"]:
         raise ValueError("No output file sent.")
-    parsed["OUTPUT_FILE"] = data["OUTPUT_FILE"]
     if data["PERFECT"] not in ("True", "False"):
-        raise ValueError("Invalid boolean value")
-    parsed["PERFECT"] = data["PERFECT"] == "True"
+        raise ValueError("Invalid boolean value.")
     value = data.get("SEED")
-    if value is None:
-        parsed["SEED"] = value
-    else:
-        parsed["SEED"] = int(value)
+    seed = int(value) if value is not None else None
     validate_dimensions(width, height, entry, exit_pos)
-    return parsed
+    return {
+        "WIDTH": width,
+        "HEIGHT": height,
+        "ENTRY": entry,
+        "EXIT": exit_pos,
+        "OUTPUT_FILE": data["OUTPUT_FILE"],
+        "PERFECT": data["PERFECT"] == "True",
+        "SEED": seed
+    }
 
 
 def validate_required_keys(data: dict[str, str]) -> None:
@@ -79,8 +90,3 @@ def validate_dimensions(
         raise ValueError("Entry out of bounds.")
     if not (0 <= exit_x < width and 0 <= exit_y < height):
         raise ValueError("Exit out of bounds.")
-
-
-if __name__ == "__main__":
-    data = read_config("config.txt")
-    print(parse_config(data))
